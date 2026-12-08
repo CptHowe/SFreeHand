@@ -1,0 +1,54 @@
+name: ai_se_p0
+domain: AI / software engineering
+seed: 42
+max_ticks_per_stage: 3
+repo: repo
+stages: [S0, S1, S2]
+
+runtime:
+  kind: freehand
+  command: freehand
+  provider: openai-chat
+  api_base: https://api.deepseek.com/v1
+  api_key_env: DEEPSEEK_API_KEY
+  model: deepseek-chat
+  timeout_seconds: 1800
+
+agents:
+  - id: scientist
+    role: scientist
+    goal: "Map the domain, identify a measurable gap, and state a falsifiable hypothesis."
+    budget: 100
+    permissions: [read_repo, write_artifacts, run_tests]
+    deliverables:
+      S0: [domain_map.md, opportunity.md]
+      S1: [hypothesis.md]
+
+  - id: engineer
+    role: engineer
+    goal: "Build the smallest working PoC that beats the baseline, with reproducible evidence."
+    budget: 200
+    permissions: [read_repo, write_repo, run_tests]
+    deliverables:
+      S2: [solution.py, poc.md, evidence.json]
+
+  - id: red_team
+    role: red_team
+    goal: "Try to falsify the PoC and report any critical flaw."
+    budget: 100
+    permissions: [read_repo, run_tests]
+    deliverables:
+      S2: [red_team.md]
+
+gates:
+  S0:
+    required: [domain_map.md, opportunity.md]
+  S1:
+    required: [hypothesis.md]
+  S2:
+    required: [solution.py, poc.md, evidence.json, red_team.md]
+    command: "python3 {gate_dir}/check_poc.py --workspace {workspace}"
+    human_check: true
+
+human_check:
+  sample_rate: 1.0

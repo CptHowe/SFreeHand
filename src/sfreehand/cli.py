@@ -1,0 +1,104 @@
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+
+from .orchestrator import review_run, run_scenario
+from .world import load_run
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="sfh",
+        description="SFreeHand innovation cluster",
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    run_parser = sub.add_parser("run", help="run a scenario")
+    run_parser.add_argument(
+        "--scenario",
+        type=Path,
+        default=Path("scenarios/ai_se/scenario.yaml"),
+    )
+    run_parser.add_argument(
+        "--agent",
+        choices=["stub", "freehand"],
+        default="stub",
+        help="stub proves the loop without an LLM; freehand runs real agents",
+    )
+    run_parser.add_argument("--run-root", type=Path, default=Path("runs"))
+
+    status_parser = sub.add_parser("status", help="show a run")
+    status_parser.add_argument("--run", type=Path, required=True)
+
+    review_parser = sub.add_parser(
+        "review",
+        help="approve or reject a run awaiting human review",
+    )
+    review_parser.add_argument("--run", type=Path, required=True)
+    group = review_parser.add_mutually_exclusive_group(required=True)
+    group.add_argument("--approve", action="store_true")
+    group.add_argument("--reject", action="store_true")
+    review_parser.add_argument("--note", default="")
+
+    list_parser = sub.add_parser("list", help="list runs")
+    list_parser.add_argument("--run-root", type=Path, default=Path("runs"))
+
+    args = parser.parse_args(argv)
+
+    if args.command == "run":
+        run_dir = run_scenario(args.scenario, args.agent, args.run_root)
+        world = load_run(run_dir)
+        print(f"run: {run_dir}")
+        print(f"status: {world['status']}")
+        if world["status"] == "awaiting_human":
+            print(f"review: sfh review --run {run_dir} --approve")
+        return 0
+
+    if args.command == "status":
+        world = load_run(args.run)
+        print(f"run: {world['run_id']}")
+        print(f"scenario: {world['scenario']} ({world['domain']})")
+        print(f"status: {world['status']}")
+        print(f"stage: {world.get('stage')}  tick: {world.get('tick')}")
+        print(f"artifacts: {len(world.get('artifacts', []))}")
+        print(
+            "budgets: "
+            + ", ".join(f"{key}={value}" for key, value in world.get("budgets", {}).items())
+        )
+        verdicts = world.get("verdicts", [])
+        if verdicts:
+            last = verdicts[-1]
+            state = "PASS" if last["passed"] else "FAIL"
+            print(f"last gate: {last['stage']} {state} {last.get('metrics', {})}")
+        if world["status"] == "awaiting_human":
+            print(f"review: sfh review --run {args.run} --approve")
+        return 0
+
+    if args.command == "review":
+        world = review_run(args.run, approve=args.approve, note=args.note)
+        print(f"run: {args.run}")
+        print(f"status: {world['status']}")
+        if args.approve:
+            print(f"certificate: {Path(args.run) / 'certificate.json'}")
+        return 0
+
+    if args.command == "list":
+        root = args.run_root
+        if not root.is_dir():
+            print("no runs")
+            return 0
+        for path in sorted(root.iterdir()):
+            world_path = path / "world.json"
+            if not world_path.is_file():
+                continue
+            world = json.loads(world_path.read_text(encoding="utf-8"))
+            print(f"{path.name}\t{world.get('status')}\t{world.get('stage')}")
+        return 0
+
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
