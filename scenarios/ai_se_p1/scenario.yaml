@@ -1,0 +1,217 @@
+name: ai_se_p1
+domain: AI / software engineering
+seed: 42
+max_ticks_per_stage: 1
+repo: repo
+stages: [S0, S1, S2]
+total_budget_usd: 50
+
+projects:
+  - id: A
+    name: "Minimal Patch"
+    risk_profile: "low"
+  - id: B
+    name: "Robust Rewrite"
+    risk_profile: "high"
+
+market:
+  initial_price: 10.0
+  initial_shares: 1000000
+  seed_raise: 2000000
+  series_a_raise: 3000000
+  series_b_raise: 5000000
+  funding_discount: 0.9
+  kill_market_cap: 5000000
+  kill_ticks: 2
+  burn_per_tick: 500000
+  borrow_rate: 0.05
+  margin_ratio: 0.5
+  price_impact: 0.01
+  base_value: 10000000
+  market_maker_spread: 0.02
+  market_maker_size: 0.10
+
+runtime:
+  mode: docker
+  image: sfreehand-freehand:latest
+  command: freehand
+  provider: openai-chat
+  api_base: https://api.deepseek.com/v1
+  api_key_env: DEEPSEEK_API_KEY
+  model: deepseek-chat
+  timeout_seconds: 1800
+  default_cost_usd: 0.5
+
+agents:
+  - id: A_scientist
+    role: scientist
+    role_class: builder
+    side: project
+    project: A
+    model: deepseek-reasoner
+    budget_usd: 4
+    goal: "Diagnose the limiter bug and state a falsifiable fix hypothesis."
+    deliverables:
+      S0: [domain_map.md, opportunity.md]
+      S1: [hypothesis.md]
+
+  - id: A_engineer
+    role: engineer
+    role_class: builder
+    side: project
+    project: A
+    model: deepseek-chat
+    budget_usd: 6
+    goal: "Make the smallest fix that passes the hidden boundary tests."
+    deliverables:
+      S2: [limiter.py, fix.md, evidence.json]
+
+  - id: A_seller
+    role: seller
+    role_class: seller
+    side: project
+    project: A
+    model: deepseek-chat
+    budget_usd: 2.5
+    goal: "Validate customer acceptance and publish a demand-side score."
+    deliverables:
+      S0: [customer_discovery.md, customer.json]
+      S1: [customer_needs.md, customer.json]
+      S2: [customer_validation.md, customer.json]
+
+  - id: A_judger
+    role: judger
+    role_class: judger
+    side: project
+    project: A
+    judges_project: B
+    model: deepseek-reasoner
+    budget_usd: 2.5
+    goal: "Cross-review project B using only its public filing and code."
+    deliverables:
+      S2: [judgement.md, judgement.json]
+
+  - id: B_scientist
+    role: scientist
+    role_class: builder
+    side: project
+    project: B
+    model: deepseek-reasoner
+    budget_usd: 4
+    goal: "Diagnose the limiter bug and state a falsifiable fix hypothesis."
+    deliverables:
+      S0: [domain_map.md, opportunity.md]
+      S1: [hypothesis.md]
+
+  - id: B_engineer
+    role: engineer
+    role_class: builder
+    side: project
+    project: B
+    model: deepseek-chat
+    budget_usd: 6
+    goal: "Rewrite the limiter for robustness without changing the public API."
+    deliverables:
+      S2: [limiter.py, fix.md, evidence.json]
+
+  - id: B_seller
+    role: seller
+    role_class: seller
+    side: project
+    project: B
+    model: deepseek-chat
+    budget_usd: 2.5
+    goal: "Validate customer acceptance and publish a demand-side score."
+    deliverables:
+      S0: [customer_discovery.md, customer.json]
+      S1: [customer_needs.md, customer.json]
+      S2: [customer_validation.md, customer.json]
+
+  - id: B_judger
+    role: judger
+    role_class: judger
+    side: project
+    project: B
+    judges_project: A
+    model: deepseek-reasoner
+    budget_usd: 2.5
+    goal: "Cross-review project A using only its public filing and code."
+    deliverables:
+      S2: [judgement.md, judgement.json]
+
+  - id: capital_fundamental
+    role: fundamental_investor
+    role_class: investor
+    side: capital
+    project: null
+    model: deepseek-reasoner
+    budget_usd: 5
+    goal: "Price both projects from public filings and submit value-based orders."
+    persona: "Value investor: price projects from public evidence and red-team risk."
+    deliverables:
+      S1: [orders_fundamental_investor.json]
+      S2: [orders_fundamental_investor.json]
+
+  - id: capital_momentum
+    role: momentum_investor
+    role_class: investor
+    side: capital
+    project: null
+    model: deepseek-chat
+    budget_usd: 3.5
+    goal: "Trade with the price trend and submit momentum orders."
+    persona: "Momentum investor: buy strength, sell weakness."
+    deliverables:
+      S1: [orders_momentum_investor.json]
+      S2: [orders_momentum_investor.json]
+
+  - id: capital_short_fundamental
+    role: fundamental_short
+    role_class: short
+    side: capital
+    project: null
+    model: deepseek-reasoner
+    budget_usd: 4
+    goal: "Short the project with weak fundamentals or critical risk."
+    persona: "Fundamental short seller: short overvalued or critical-risk projects."
+    deliverables:
+      S1: [orders_fundamental_short.json]
+      S2: [orders_fundamental_short.json]
+
+  - id: capital_short_event
+    role: event_short
+    role_class: short
+    side: capital
+    project: null
+    model: deepseek-chat
+    budget_usd: 3.5
+    goal: "Short after negative public events."
+    persona: "Event-driven short seller: short after negative public events."
+    deliverables:
+      S1: [orders_event_short.json]
+      S2: [orders_event_short.json]
+
+  - id: capital_analyst
+    role: analyst
+    role_class: analyst
+    side: capital
+    project: null
+    model: deepseek-reasoner
+    budget_usd: 4
+    goal: "Publish an independent research memo from public filings."
+    persona: "Sell-side analyst: publish an independent memo from public filings."
+    deliverables:
+      S1: [research_note.md]
+      S2: [research_note.md]
+
+gates:
+  S0:
+    required: [domain_map.md, opportunity.md, customer_discovery.md, customer.json]
+  S1:
+    required: [hypothesis.md, customer_needs.md, customer.json]
+  S2:
+    required: [limiter.py, fix.md, evidence.json, customer_validation.md, customer.json, judgement.md, judgement.json]
+    command: "python3 {gate_dir}/check_fix.py --workspace {workspace} --risk-profile {risk_profile}"
+
+human_check:
+  sample_rate: 1.0

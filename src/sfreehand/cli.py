@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import subprocess
 from pathlib import Path
 
 from .orchestrator import review_run, run_scenario
@@ -45,6 +46,20 @@ def main(argv: list[str] | None = None) -> int:
     list_parser = sub.add_parser("list", help="list runs")
     list_parser.add_argument("--run-root", type=Path, default=Path("runs"))
 
+    build_parser = sub.add_parser(
+        "build-image",
+        help="build the FreeHand Docker image used by P1",
+    )
+    build_parser.add_argument(
+        "--image",
+        default="sfreehand-freehand:latest",
+    )
+    build_parser.add_argument(
+        "--dockerfile",
+        type=Path,
+        default=Path("docker/Dockerfile.freehand"),
+    )
+
     args = parser.parse_args(argv)
 
     if args.command == "run":
@@ -63,15 +78,46 @@ def main(argv: list[str] | None = None) -> int:
         print(f"status: {world['status']}")
         print(f"stage: {world.get('stage')}  tick: {world.get('tick')}")
         print(f"artifacts: {len(world.get('artifacts', []))}")
-        print(
-            "budgets: "
-            + ", ".join(f"{key}={value}" for key, value in world.get("budgets", {}).items())
-        )
+        if world.get("total_budget_usd"):
+            print(
+                f"llm cost: ${world.get('total_spent_usd', 0.0):.2f} / "
+                f"${world['total_budget_usd']:.2f}"
+            )
+        if world.get("total_budget_usd"):
+            print(
+                "agent spend: "
+                + ", ".join(
+                    f"{key}=${value:.2f}"
+                    for key, value in world.get("spent_usd", {}).items()
+                )
+            )
+        else:
+            print(
+                "budgets: "
+                + ", ".join(
+                    f"{key}={value}" for key, value in world.get("budgets", {}).items()
+                )
+            )
+        if world.get("winner"):
+            print(f"winner: {world['winner']}")
+        if world.get("market"):
+            for project_id, project in world["market"].get("projects", {}).items():
+                print(
+                    f"project {project_id}: price={project['price']} "
+                    f"cap={project['market_cap']} alive={project['alive']} "
+                    f"killed={project['killed_reason']}"
+                )
         verdicts = world.get("verdicts", [])
         if verdicts:
-            last = verdicts[-1]
-            state = "PASS" if last["passed"] else "FAIL"
-            print(f"last gate: {last['stage']} {state} {last.get('metrics', {})}")
+            latest: dict[str, dict] = {}
+            for verdict in verdicts:
+                latest[verdict.get("project", "")] = verdict
+            for project, verdict in latest.items():
+                state = "PASS" if verdict["passed"] else "FAIL"
+                print(
+                    f"last gate {project or '-'}: {verdict['stage']} {state} "
+                    f"{verdict.get('metrics', {})}"
+                )
         if world["status"] == "awaiting_human":
             print(f"review: sfh review --run {args.run} --approve")
         return 0
@@ -83,6 +129,27 @@ def main(argv: list[str] | None = None) -> int:
         if args.approve:
             print(f"certificate: {Path(args.run) / 'certificate.json'}")
         return 0
+
+    if args.command == "build-image":
+        if not args.dockerfile.is_file():
+            print(f"dockerfile not found: {args.dockerfile}")
+            return 1
+        try:
+            proc = subprocess.run(
+                [
+                    "docker",
+                    "build",
+                    "-t",
+                    args.image,
+                    "-f",
+                    str(args.dockerfile),
+                    ".",
+                ]
+            )
+        except FileNotFoundError:
+            print("docker is not installed")
+            return 1
+        return proc.returncode
 
     if args.command == "list":
         root = args.run_root

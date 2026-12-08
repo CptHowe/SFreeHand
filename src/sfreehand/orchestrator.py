@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from .agents import build_agents
+from .competition import run_competition
 from .gates import GateRunner
 from .models import Action, Verdict, load_scenario
 from .world import Ledger, World, load_run, utc_now
@@ -19,6 +20,16 @@ def run_scenario(
     run_root: Path = Path("runs"),
 ) -> Path:
     scenario = load_scenario(Path(scenario_path))
+    if scenario.projects:
+        return run_competition(scenario, agent_kind, run_root)
+    return _run_single(scenario, agent_kind, run_root)
+
+
+def _run_single(
+    scenario,
+    agent_kind: str = "stub",
+    run_root: Path = Path("runs"),
+) -> Path:
     run_id = datetime.now().strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:6]
     run_dir = (Path(run_root) / run_id).resolve()
     workspace = run_dir / "workspace"
@@ -163,21 +174,43 @@ def review_run(run_dir: Path, approve: bool, note: str = "") -> dict[str, Any]:
     )
 
     if approve:
-        certificate = {
-            "certificate_version": 1,
-            "run_id": world["run_id"],
-            "scenario": world["scenario"],
-            "domain": world["domain"],
-            "status": "certified",
-            "issued_at": utc_now(),
-            "artifact_hashes": {
-                artifact["id"]: artifact["sha256"]
-                for artifact in manifest.get("artifacts", [])
-            },
-            "artifacts": manifest.get("artifacts", []),
-            "verdicts": manifest.get("verdicts", []),
-            "human_review": decision,
-        }
+        if world.get("winner") and world.get("market"):
+            certificate = {
+                "certificate_version": 2,
+                "status": "simulated_certified",
+                "run_id": world["run_id"],
+                "scenario": world["scenario"],
+                "domain": world["domain"],
+                "winner": world["winner"],
+                "novelty": "unverified",
+                "market": world["market"],
+                "knowledge": world.get("knowledge", []),
+                "total_spent_usd": world.get("total_spent_usd", 0.0),
+                "artifact_hashes": {
+                    artifact["id"]: artifact["sha256"]
+                    for artifact in manifest.get("artifacts", [])
+                },
+                "artifacts": manifest.get("artifacts", []),
+                "verdicts": manifest.get("verdicts", []),
+                "human_review": decision,
+                "issued_at": utc_now(),
+            }
+        else:
+            certificate = {
+                "certificate_version": 1,
+                "run_id": world["run_id"],
+                "scenario": world["scenario"],
+                "domain": world["domain"],
+                "status": "certified",
+                "issued_at": utc_now(),
+                "artifact_hashes": {
+                    artifact["id"]: artifact["sha256"]
+                    for artifact in manifest.get("artifacts", [])
+                },
+                "artifacts": manifest.get("artifacts", []),
+                "verdicts": manifest.get("verdicts", []),
+                "human_review": decision,
+            }
         (run_dir / "certificate.json").write_text(
             json.dumps(certificate, ensure_ascii=False, indent=2),
             encoding="utf-8",

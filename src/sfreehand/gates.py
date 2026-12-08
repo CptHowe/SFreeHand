@@ -19,6 +19,7 @@ class GateRunner:
         workspace: Path,
         run_dir: Path,
         gate_dir: Path,
+        extra: dict[str, str] | None = None,
     ) -> Verdict:
         missing = [
             rel for rel in spec.required if not (workspace / rel).is_file()
@@ -40,6 +41,7 @@ class GateRunner:
         command = spec.command.format(
             workspace=str(workspace),
             gate_dir=str(gate_dir),
+            **(extra or {}),
         )
         try:
             proc = subprocess.run(
