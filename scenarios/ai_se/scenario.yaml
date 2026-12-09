@@ -1,0 +1,53 @@
+name: ai_se
+domain: AI / software engineering
+seed: 42
+max_ticks_per_stage: 2
+repo: repo
+stages: [S0, S1, S2]
+
+runtime:
+  mode: docker
+  image: sfreehand-freehand:latest
+  command: freehand
+  provider: openai-chat
+  api_base: https://api.deepseek.com/v1
+  api_key_env: DEEPSEEK_API_KEY
+  model: deepseek-chat
+  timeout_seconds: 1800
+  default_cost_usd: 0.5
+
+agents:
+  - id: scientist
+    role: scientist
+    budget: 20
+    goal: "Map the dedupe problem space and state a falsifiable performance hypothesis."
+    deliverables:
+      S0: [domain_map.md, opportunity.md]
+      S1: [hypothesis.md]
+
+  - id: engineer
+    role: engineer
+    budget: 20
+    goal: "Implement an order-preserving O(n) dedupe with a reproducible benchmark."
+    deliverables:
+      S2: [solution.py, poc.md, evidence.json]
+
+  - id: red_team
+    role: red_team
+    budget: 10
+    goal: "Attack the candidate for correctness, edge cases and benchmark tampering."
+    deliverables:
+      S2: [red_team.md]
+
+gates:
+  S0:
+    required: [domain_map.md, opportunity.md]
+  S1:
+    required: [hypothesis.md]
+  S2:
+    required: [solution.py, poc.md, evidence.json, red_team.md]
+    command: "python3 {gate_dir}/check_poc.py --workspace {workspace}"
+    human_check: true
+
+human_check:
+  sample_rate: 1.0
